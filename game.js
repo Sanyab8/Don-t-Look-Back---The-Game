@@ -415,7 +415,7 @@ function drawdark(points) {
 
     ctx.closePath();
 
-    ctx.fillStyle = "rgba(0, 0, 0, 0.95)";
+    ctx.fillStyle = "rgba(0, 0, 0, 0.82)";
     ctx.fill("evenodd");
 }
 
@@ -430,7 +430,7 @@ function drawLightFade(points) {
     );
 
     gradient.addColorStop(0, "rgba(0, 0, 0, 0)");
-    gradient.addColorStop(1, "rgba(0, 0, 0, 0.95)");
+    gradient.addColorStop(1, "rgba(0, 0, 0, 0.82)");
 
     ctx.beginPath();
     ctx.moveTo(centerX, centerY);
@@ -612,13 +612,22 @@ function drawWalls() {
 }
 
 function drawKeys() {
-    ctx.fillStyle = "#ffcc55";
+    ctx.font = "20px Arial";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle"
+    ctx.save();
+    ctx.shadowColor = "#ffcc00"
+    ctx.shadowBlur = 15;
 
     for (let item of collectibles) {
         if (!item.collected) {
-            ctx.fillRect(item.x, item.y, item.size, item.size);
+            const float = Math.sin(performance.now() / 300) * 4;
+
+            ctx.fillText("🗝️", item.x + item.size / 2, item.y + item.size/2 + float);
         }
     }
+    ctx.restore();
+
 }
 
 function drawDoor() {
