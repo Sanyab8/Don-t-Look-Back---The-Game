@@ -415,7 +415,7 @@ function drawdark(points) {
 
     ctx.closePath();
 
-    ctx.fillStyle = "rgba(0, 0, 0, 0.95)";
+    ctx.fillStyle = "rgba(0, 0, 0, 0.96)";
     ctx.fill("evenodd");
 }
 
@@ -430,7 +430,7 @@ function drawLightFade(points) {
     );
 
     gradient.addColorStop(0, "rgba(0, 0, 0, 0)");
-    gradient.addColorStop(1, "rgba(0, 0, 0, 0.95)");
+    gradient.addColorStop(1, "rgba(0, 0, 0, 0.96)");
 
     ctx.beginPath();
     ctx.moveTo(centerX, centerY);
