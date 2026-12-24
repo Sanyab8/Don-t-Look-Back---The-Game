@@ -5,14 +5,15 @@ Darkness is your enemy. Your flashlight is your only defense.
 
 
 
-Overview
-DON'T LOOK BACK is a browser-based 2D psychological survival horror game built with vanilla JavaScript, HTML5 Canvas, CSS, and the Web Audio API, without external game engines or libraries.
+Overview 
+[DON'T LOOK BACK](https://sanyab8.github.io/Don-t-Look-Back---The-Game/) 
+is a browser-based 2D psychological survival horror game built with vanilla JavaScript, HTML5 Canvas, CSS, and the Web Audio API, without external game engines or libraries.
 
 Explore a dark environment, collect three keys, and unlock the exit while being pursued by a monster. Your flashlight temporarily immobilizes the monster, but walls obstruct the light, and looking away allows it to resume its pursuit. A proximity-based heartbeat intensifies as danger approaches.
 
 The project explores how data structures, graph algorithms, mathematics, computer graphics, and real-time state management can be applied to interactive software.
-<!-- Add your GitHub Pages URL here: [Play the game](YOUR_LIVE_URL) -->
-<!-- Add a gameplay screenshot here: ![Gameplay](screenshots/gameplay.png) -->Gameplay
+[Click to Play the Game](https://sanyab8.github.io/Don-t-Look-Back---The-Game/) 
+[Gameplay](project13.png) -->Gameplay
 1. Press Enter to start the game.
 2. Navigate the environment using WASD.
 3. Aim the flashlight with your mouse to keep the monster away.
