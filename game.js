@@ -32,18 +32,48 @@ const monster = {
     speed: 1.2
 };
 
-const walls = [
+const boundaryWalls = [
     { x: 0, y: 0, width: 800, height: 20 },
     { x: 0, y: 480, width: 800, height: 20 },
     { x: 0, y: 0, width: 20, height: 500 },
-    { x: 780, y: 0, width: 20, height: 500 },
-    { x: 200, y: -10, width: 20, height: 200 },
-    { x: 600, y: 280, width: 200, height: 20 },
-    { x: 400, y: 380, width: 20, height: 100 },
-    { x: 200, y: 180, width: 200, height: 20 },
-    { x: 0, y: 380, width: 100, height: 20 },
-    { x: 100, y: 300, width: 20, height: 100 }
+    { x: 780, y: 0, width: 20, height: 500 }
 ];
+
+let walls = [...boundaryWalls];
+
+function randomInt(min,max){
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function generateWalls() {
+    const newWalls = [...boundaryWalls];
+
+    for (let i = 0; i < 6; i++) {
+        const horizontal = Math.random() < 0.5;
+        const length = randomInt(3, 8) * 20;
+
+        const width = horizontal ? length : 20;
+        const height = horizontal ? 20 : length;
+
+        const x = randomInt(2, Math.floor((760 - width) / 20)) * 20;
+        const y = randomInt(2, Math.floor((460 - height) / 20)) * 20;
+
+        let blocked = false;
+
+        for (let wall of newWalls) {
+            if (checkCollision(x, y, wall, width, height)) {
+                blocked = true;
+                break;
+            }
+        }
+
+        if (!blocked) {
+            newWalls.push({ x, y, width, height });
+        }
+    }
+
+    return newWalls;
+}
 
 const door = {
     x: 745,
@@ -57,6 +87,11 @@ const collectibles = [
     { x: 500, y: 100, size: 15, collected: false },
     { x: 700, y: 420, size: 15, collected: false }
 ];
+
+const currentLevel = {
+    playerSpawn: { x: 400, y: 250 },
+    monsterSpawn: { x: 650, y: 150 }
+};
 
 // Keyboard and mouse controls
 
@@ -72,6 +107,10 @@ document.addEventListener("keydown", function (event) {
 
     if (canRestart && event.key.toLowerCase() === "r") {
         restart();
+    }
+
+    if (canRestart && event.key.toLowerCase() === "n") {
+        restart(true);
     }
 
     if (audioCtx.state === "suspended") {
@@ -134,13 +173,91 @@ function update() {
     player.angle += difference * 0.1;
 }
 
-function checkCollision(x, y, wall, size) {
+function checkCollision(x, y, wall, width, height = width) {
     return (
         x < wall.x + wall.width &&
-        x + size > wall.x &&
+        x + width > wall.x &&
         y < wall.y + wall.height &&
-        y + size > wall.y
+        y + height > wall.y
     );
+}
+
+function findFreePosition(width, height, occupied) {
+    const validPositions = [];
+
+    for (let x = 20; x + width <= canvas.width - 20; x += 20) {
+        for (let y = 20; y + height <= canvas.height - 20; y += 20) {
+
+            const candidate = { x, y, width, height };
+
+            const blocked = occupied.some(
+                object => checkCollision(x, y, object, width, height)
+            );
+
+            if (!blocked) {
+                validPositions.push(candidate);
+            }
+        }
+    }
+
+    if (validPositions.length === 0) {
+        throw new Error("No free positions available");
+    }
+
+    const index = randomInt(0, validPositions.length - 1);
+
+    return validPositions[index];
+}
+
+function generateLevel() {
+    walls = generateWalls();
+
+    const occupied = [...walls];
+
+    const playerSpawn = findFreePosition(
+        player.size, player.size, occupied
+    );
+
+    occupied.push(playerSpawn);
+
+    const monsterSpawn = findFreePosition(
+        monster.size, monster.size, occupied
+    );
+
+    occupied.push(monsterSpawn);
+
+    const doorSpawn = findFreePosition(
+        door.width, door.height, occupied
+    );
+
+    occupied.push(doorSpawn);
+
+    door.x = doorSpawn.x;
+    door.y = doorSpawn.y;
+
+    collectibles.length = 0;
+
+    for (let i = 0; i < 3; i++) {
+        const keySpawn = findFreePosition(15, 15, occupied);
+
+        occupied.push(keySpawn);
+
+        collectibles.push({
+            x: keySpawn.x,
+            y: keySpawn.y,
+            size: 15,
+            collected: false
+        });
+    }
+
+    currentLevel.playerSpawn = playerSpawn;
+    currentLevel.monsterSpawn = monsterSpawn;
+
+    player.x = playerSpawn.x;
+    player.y = playerSpawn.y;
+
+    monster.x = monsterSpawn.x;
+    monster.y = monsterSpawn.y;
 }
 
 function canMove(newX, newY) {
@@ -154,10 +271,33 @@ function canMove(newX, newY) {
     player.color = "#79e8bb";
     return true;
 }
+function generatePlayableLevel() {
+    for (let attempt = 0; attempt < 100; attempt++) {
+        generateLevel();
 
-function canMonsterMove(newX, newY) {
+        const start = pixelToGrid(player.x, player.y);
+
+        const targets = [...collectibles, door];
+
+        const allReachable = targets.every(target => {
+            const goal = pixelToGrid(target.x, target.y);
+
+            const path = findPath(start, goal, player.size);
+
+            return path.length > 0;
+        });
+
+        if (allReachable) {
+            return;
+        }
+    }
+
+    throw new Error("Could not generate a playable level");
+}
+
+function canMonsterMove(newX, newY, size = monster.size) {
     for (let wall of walls) {
-        if (checkCollision(newX, newY, wall, monster.size)) {
+        if (checkCollision(newX, newY, wall, size)) {
             return false;
         }
     }
@@ -263,14 +403,14 @@ function cellKey(col, row) {
     return `${col},${row}`;
 }
 
-function isWalkable(col, row) {
+function isWalkable(col, row, size = monster.size) {
     if (col < 0 || col >= cols || row < 0 || row >= rows) {
         return false;
     }
 
     const position = gridToPixel(col, row);
 
-    return canMonsterMove(position.x, position.y);
+    return canMonsterMove(position.x, position.y, size);
 }
 
 function isPathClear(startX, startY, endX, endY) {
@@ -291,10 +431,11 @@ function isPathClear(startX, startY, endX, endY) {
     return true;
 }
 
-function findPath() {
-    const start = pixelToGrid(monster.x, monster.y);
-    const goal = pixelToGrid(player.x, player.y);
-
+function findPath(
+    start = pixelToGrid(monster.x, monster.y),
+    goal = pixelToGrid(player.x, player.y),
+    size = monster.size
+) {
     const queue = [];
     queue.push(start);
 
@@ -322,15 +463,17 @@ function findPath() {
             const newRow = current.row + direction.row;
 
             if (direction.col !== 0 && direction.row !== 0) {
-                if (!isWalkable(newCol, current.row) ||
-                    !isWalkable(current.col, newRow)) {
+                if (!isWalkable(newCol, current.row, size) ||
+                    !isWalkable(current.col, newRow, size)) {
                     continue;
                 }
             }
 
             const neighborKey = cellKey(newCol, newRow);
 
-            if (isWalkable(newCol, newRow) && !visited.has(neighborKey)) {
+            if (isWalkable(newCol, newRow, size) &&
+                !visited.has(neighborKey)) {
+
                 visited.add(neighborKey);
                 parent.set(neighborKey, current);
                 queue.push({ col: newCol, row: newRow });
@@ -400,7 +543,7 @@ function isMonsterInLight() {
     return !ray.hit;
 }
 
-function drawdark(points) {
+function drawdark(points, opacity){     
     const centerX = player.x + player.size / 2;
     const centerY = player.y + player.size / 2;
 
@@ -415,7 +558,7 @@ function drawdark(points) {
 
     ctx.closePath();
 
-    ctx.fillStyle = "rgba(0, 0, 0, 0.96)";
+    ctx.fillStyle = `rgba(0, 0, 0, ${opacity})`;    
     ctx.fill("evenodd");
 }
 
@@ -544,16 +687,20 @@ function checkMonsterCatch() {
     }
 }
 
-function restart() {
-    player.x = 400;
-    player.y = 250;
+function restart(newLevel = false) {
+    if (newLevel) {
+        generatePlayableLevel();
+    }
+
+    player.x = currentLevel.playerSpawn.x;
+    player.y = currentLevel.playerSpawn.y;
     player.color = "#79e8bb";
 
     player.angle = -Math.PI / 2;
     player.targetAngle = -Math.PI / 2;
 
-    monster.x = 650;
-    monster.y = 150;
+    monster.x = currentLevel.monsterSpawn.x;
+    monster.y = currentLevel.monsterSpawn.y;
 
     monsterPath = [];
     pathIndex = 0;
@@ -571,7 +718,7 @@ function restart() {
     jumpscareFrame = 0;
     gameOver = false;
     gameWon = false;
-    canRestart = false; 
+    canRestart = false;
     lastHeartbeat = performance.now();
 
     gameLoop();
@@ -643,8 +790,8 @@ function drawDoor() {
     ctx.textAlign = "right";
     ctx.fillStyle = "black";
 
-    ctx.save();
-    ctx.translate(775, 55);
+    ctx.save(); 
+    ctx.translate(door.x + 30, door.y + 10);    
     ctx.rotate(-Math.PI / 2);
     ctx.fillText("Exit", 0, 0);
     ctx.restore();
@@ -767,7 +914,18 @@ function drawGameOver() {
 
     ctx.fillStyle = "white";
     ctx.font = "20px Arial";
-    ctx.fillText("Press R to restart", canvas.width / 2, canvas.height / 2 + 50);
+
+    ctx.fillText(
+        "Press R to retry the same level",
+        canvas.width / 2,
+        canvas.height / 2 + 50
+    );
+
+    ctx.fillText(
+        "Press N to generate a new level",
+        canvas.width / 2,
+        canvas.height / 2 + 80
+    );
 }
 
 function drawWon() {
@@ -777,11 +935,22 @@ function drawWon() {
     ctx.fillStyle = "#00ffb3";
     ctx.font = "bold 60px Arial";
     ctx.textAlign = "center";
-    ctx.fillText(" 🏆 YOU ESCAPED", canvas.width / 2, canvas.height / 2);
+    ctx.fillText("🏆 YOU ESCAPED", canvas.width / 2, canvas.height / 2);
 
     ctx.fillStyle = "white";
     ctx.font = "20px Arial";
-    ctx.fillText("Press R to restart", canvas.width / 2, canvas.height / 2 + 50);
+
+    ctx.fillText(
+        "Press R to retry the same level",
+        canvas.width / 2,
+        canvas.height / 2 + 50
+    );
+
+    ctx.fillText(
+        "Press N to generate a new level",
+        canvas.width / 2,
+        canvas.height / 2 + 80
+    );
 }
 
 function drawJumpscare() {
@@ -912,11 +1081,13 @@ function gameLoop() {
     drawFloor();
     drawWalls();
     drawKeys();
-    drawDoor();
     drawMonster();
     const points = getFlashlightPoints();
 
-    drawdark(points);
+    drawdark(points, 0.96);
+    drawDoor();
+    drawdark(points, 0.93);
+
     drawLightFade(points);
     drawPlayer();
     drawInventory();
@@ -942,4 +1113,5 @@ function gameLoop() {
     requestAnimationFrame(gameLoop);
 }
 
+generateLevel();
 gameLoop();
