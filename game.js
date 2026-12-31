@@ -12,6 +12,9 @@ let jumpscareSize = 25;
 let jumpscareFrame = 0;
 let lastHeartbeat = 0;
 let canRestart = false;
+let movementTouch = null;
+let aimingTouch = null;
+let aimDirection = null;
 
 // Player, monster, and map
 
@@ -126,12 +129,114 @@ document.addEventListener("keyup", function (event) {
     key[event.key.toLowerCase()] = false;
 });
 
-canvas.addEventListener("mousemove", function (event) {
+function getCanvasPosition(event) {
     const rect = canvas.getBoundingClientRect();
 
-    mouse.x = event.clientX - rect.left;
-    mouse.y = event.clientY - rect.top;
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+
+    return {
+        x: (event.clientX - rect.left) * scaleX,
+        y: (event.clientY - rect.top) * scaleY
+    };
+}
+
+canvas.addEventListener("pointermove", function (event) {
+    const position = getCanvasPosition(event);
+
+    if (event.pointerType === "mouse") {
+        aimDirection = null;
+
+        mouse.x = position.x;
+        mouse.y = position.y;
+    }
+
+
+    if (movementTouch && movementTouch.id === event.pointerId) {
+        movementTouch.x = position.x;
+        movementTouch.y = position.y;
+}
+    if (aimingTouch && aimingTouch.id === event.pointerId) {
+        aimingTouch.x = position.x;
+        aimingTouch.y = position.y;
+        
+        const dx = aimingTouch.x - aimingTouch.startX;
+        const dy = aimingTouch.y - aimingTouch.startY;   
+        
+        if (Math.hypot(dx,dy) > 12) {
+            aimDirection = { x: dx, y: dy};
+    }
+    }
 });
+canvas.addEventListener("pointerdown", function (event) {
+    if (event.pointerType !== "touch") {
+        return;
+    }
+
+    const position = getCanvasPosition(event);
+
+    if (audioCtx.state === "suspended") {
+    audioCtx.resume();
+}
+
+    if (!gameStarted) {
+        gameStarted = true;
+        return;
+    }
+
+    if (canRestart) {
+        if (position.x >= 150 && position.x <= 650) {
+            if (position.y >= 250 && position.y <= 315) {
+                restart();
+            } else if (position.y >= 335 && position.y <= 400) {
+                restart(true);
+            }
+        }
+
+        return;
+    }
+
+    if (gameOver || gameWon) {
+        return;
+    }
+
+
+    if (position.x < canvas.width / 2 && movementTouch === null) {
+        movementTouch = {
+            id: event.pointerId,
+            startX: position.x,
+            startY: position.y,
+            x: position.x,
+            y: position.y
+        };
+    } else if (position.x >= canvas.width / 2 && aimingTouch === null) {
+        aimingTouch = {
+            id: event.pointerId,
+            startX: position.x,
+            startY: position.y,
+            x: position.x,
+            y: position.y
+        };
+    } else {
+        return;
+    }
+
+    canvas.setPointerCapture(event.pointerId);
+});
+
+function releaseTouch(event) {
+    if (movementTouch && movementTouch.id === event.pointerId) {
+        movementTouch = null;
+    }
+
+    if (aimingTouch && aimingTouch.id === event.pointerId) {
+        aimingTouch = null;
+    }
+}
+
+canvas.addEventListener("pointerup", releaseTouch);
+canvas.addEventListener("pointercancel", releaseTouch);
+canvas.addEventListener("lostpointercapture", releaseTouch);
 
 // Player movement and wall collisions
 
@@ -139,22 +244,40 @@ function update() {
     let dx = 0;
     let dy = 0;
 
-    if (key["w"] && canMove(player.x, player.y - 2)) {
+    let touchDX = 0;
+    let touchDY = 0;
+
+    const deadZone = 12;
+
+    if (movementTouch) {
+        touchDX = movementTouch.x - movementTouch.startX;
+        touchDY = movementTouch.y - movementTouch.startY;
+    }
+
+    if ((key["w"] || touchDY < -deadZone) &&
+        canMove(player.x, player.y - 2)) {
+
         player.y -= 2;
         dy -= 1;
     }
 
-    if (key["s"] && canMove(player.x, player.y + 2)) {
+    if ((key["s"] || touchDY > deadZone) &&
+        canMove(player.x, player.y + 2)) {
+
         player.y += 2;
         dy += 1;
     }
 
-    if (key["a"] && canMove(player.x - 2, player.y)) {
+    if ((key["a"] || touchDX < -deadZone) &&
+        canMove(player.x - 2, player.y)) {
+
         player.x -= 2;
         dx -= 1;
     }
 
-    if (key["d"] && canMove(player.x + 2, player.y)) {
+    if ((key["d"] || touchDX > deadZone) &&
+        canMove(player.x + 2, player.y)) {
+
         player.x += 2;
         dx += 1;
     }
@@ -171,6 +294,11 @@ function update() {
     );
 
     player.angle += difference * 0.1;
+
+    if (aimDirection) {
+        mouse.x = player.x + player.size / 2 + aimDirection.x;
+        mouse.y = player.y + player.size / 2 + aimDirection.y;
+    }
 }
 
 function checkCollision(x, y, wall, width, height = width) {
@@ -705,6 +833,9 @@ function restart(newLevel = false) {
     monsterPath = [];
     pathIndex = 0;
     lastGoalKey = "";
+    movementTouch = null;
+    aimingTouch = null;
+    aimDirection = null;
 
     for (let k in key) {
         key[k] = false;
@@ -880,6 +1011,25 @@ function drawInventory() {
     );
 }
 
+function drawRestartOptions() {
+    ctx.save();
+
+    ctx.fillStyle = "#29292d";
+
+    ctx.fillRect(150, 250, 500, 65);
+    ctx.fillRect(150, 335, 500, 65);
+
+    ctx.fillStyle = "white";
+    ctx.font = "25px Arial";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    ctx.fillText("Retry Same Level (R)", 400, 282.5);
+    ctx.fillText("New Level (N)", 400, 367.5);
+
+    ctx.restore();
+}
+
 // Menus and jumpscare
 
 function drawStartMenu() {
@@ -893,14 +1043,14 @@ function drawStartMenu() {
 
     ctx.fillStyle = "white";
     ctx.font = "20px Arial";
-    ctx.fillText("WASD - Move", canvas.width / 2, 250);
-    ctx.fillText("Mouse - Aim flashlight", canvas.width / 2, 280);
+    ctx.fillText("WASD / Left thumb - Move", canvas.width / 2, 250);
+    ctx.fillText("Mouse / Right thumb - Aim", canvas.width / 2, 280);
     ctx.fillText("Collect all 3 keys and escape.", canvas.width / 2, 310);
     ctx.fillText("Keep the monster in your light.", canvas.width / 2, 340);
 
     ctx.fillStyle = "#00ffb3";
     ctx.font = "bold 25px Arial";
-    ctx.fillText("PRESS ENTER TO START", canvas.width / 2, 420);
+    ctx.fillText("PRESS ENTER / TAP TO START", canvas.width / 2, 420);
 }
 
 function drawGameOver() {
@@ -910,22 +1060,10 @@ function drawGameOver() {
     ctx.fillStyle = "#ff163d";
     ctx.font = "bold 60px Arial";
     ctx.textAlign = "center";
-    ctx.fillText("YOU WERE CAUGHT 💀", canvas.width / 2, canvas.height / 2);
 
-    ctx.fillStyle = "white";
-    ctx.font = "20px Arial";
+    ctx.fillText("YOU WERE CAUGHT 💀", canvas.width / 2, 190);
 
-    ctx.fillText(
-        "Press R to retry the same level",
-        canvas.width / 2,
-        canvas.height / 2 + 50
-    );
-
-    ctx.fillText(
-        "Press N to generate a new level",
-        canvas.width / 2,
-        canvas.height / 2 + 80
-    );
+    drawRestartOptions();
 }
 
 function drawWon() {
@@ -935,22 +1073,10 @@ function drawWon() {
     ctx.fillStyle = "#00ffb3";
     ctx.font = "bold 60px Arial";
     ctx.textAlign = "center";
-    ctx.fillText("🏆 YOU ESCAPED", canvas.width / 2, canvas.height / 2);
 
-    ctx.fillStyle = "white";
-    ctx.font = "20px Arial";
+    ctx.fillText("🏆 YOU ESCAPED", canvas.width / 2, 190);
 
-    ctx.fillText(
-        "Press R to retry the same level",
-        canvas.width / 2,
-        canvas.height / 2 + 50
-    );
-
-    ctx.fillText(
-        "Press N to generate a new level",
-        canvas.width / 2,
-        canvas.height / 2 + 80
-    );
+    drawRestartOptions();
 }
 
 function drawJumpscare() {
@@ -993,6 +1119,39 @@ function drawJumpscare() {
     ctx.restore();
 }
 
+
+function drawJoyStick() {   
+    if (!movementTouch){
+        return;
+    }
+
+    const x = movementTouch.startX
+    const y = movementTouch.startY;
+
+    ctx.save();
+
+    ctx.beginPath();
+    ctx.arc(x, y, 45, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.4)";
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(
+    movementTouch.x,
+    movementTouch.y,
+    18,
+    0,
+    Math.PI * 2
+    );
+
+    ctx.fillStyle = "rgba(255, 255, 255, 0.5)";
+    ctx.fill();
+
+    ctx.restore();
+}
 // Heartbeat audio
 
 function getMonsterDistance() {
@@ -1064,7 +1223,7 @@ function gameLoop() {
     if (!gameOver && !gameWon) {
         update();
         pickUpKeys();
-        updateMonster();
+        // updateMonster();
         checkMonsterCatch();
 
         if (!gameOver) {
@@ -1084,13 +1243,14 @@ function gameLoop() {
     drawMonster();
     const points = getFlashlightPoints();
 
-    drawdark(points, 0.96);
-    drawDoor();
-    drawdark(points, 0.93);
+    // drawdark(points, 0.96);
+    // drawDoor();
+    // drawdark(points, 0.93);
 
     drawLightFade(points);
     drawPlayer();
     drawInventory();
+    drawJoyStick();
 
     if (gameOver) {
         if (jumpscareFrame < 40) {
