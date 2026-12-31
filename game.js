@@ -237,6 +237,15 @@ function releaseTouch(event) {
 canvas.addEventListener("pointerup", releaseTouch);
 canvas.addEventListener("pointercancel", releaseTouch);
 canvas.addEventListener("lostpointercapture", releaseTouch);
+canvas.addEventListener("touchmove", function (event) {
+    if (event.cancelable) {
+        event.preventDefault();
+    }
+}, { passive: false });
+
+canvas.addEventListener("contextmenu", function (event) {
+    event.preventDefault();
+});
 
 // Player movement and wall collisions
 
